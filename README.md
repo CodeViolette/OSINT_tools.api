@@ -8,6 +8,8 @@ Every tool in this package is callable the moment you install it. If a data sour
 38/38 tools passing live self-test  —  2026-12-13
 ```
 
+That result is only meaningful from a machine with normal outbound HTTPS. Sandboxes and locked-down CI runners that block direct egress will fail almost every case with `SSLError` — that is the network, not the code.
+
 ---
 
 ## Install
@@ -20,15 +22,17 @@ That is the only dependency. LangChain is optional — see [Agent integration](#
 
 **Two ways to use this:**
 
-| Format | Use when |
-|---|---|
-| **Package** (`osint_tools/`) | You want the full thing with the self-test suite. Recommended. |
-| **Single file** (`get_osint_tools.py`) | You want one droppable file. Writes `osint_tools.py` to the current directory. |
+| Format | What you have | Notes |
+|---|---|---|
+| **Single file** (`osint_tools.py`) | ✅ In this repo | The real thing. Recommended. |
+| **Package** (`osint_tools/` + `build_single_file.py`) | ❌ Not in this repo yet | 📋 Planned. See [Roadmap](#roadmap). |
 
 ```bash
-python get_osint_tools.py        # writes osint_tools.py, requirements.txt, README.md
+pip install requests
 python osint_tools.py --selftest # prove all 38 APIs are alive
 ```
+
+> Earlier revisions of this README documented a `get_osint_tools.py` installer and an `osint_tools/` package that were never committed. Only `osint_tools.py` and this README exist right now — `pip install requests && python osint_tools.py --selftest` is the whole setup.
 
 ---
 
@@ -166,11 +170,7 @@ for fn in (ALL_TOOLS["dns_lookup"], ALL_TOOLS["ip_network_owner"]):
 The self-test pings every upstream API for real and prints pass/fail:
 
 ```bash
-python -m osint_tools.selftest          # package
-python osint_tools.py --selftest        # single file
-
-python -m osint_tools.selftest --quick  # skip slow feed downloads
-python -m osint_tools.selftest --json   # machine-readable
+python osint_tools.py --selftest
 ```
 
 Exit code `0` means everything passed. Wire this into CI and an upstream API dying will fail your build the same day, instead of silently rotting in a README.
@@ -245,19 +245,24 @@ The authors provide this for defensive security, authorised testing and research
 
 ## Adding a tool
 
-1. Write it in the right module, decorate with `@tool`, return `ok(...)` or `fail(...)`.
-2. Add it to `TOOL_GROUPS` and `__all__` in `__init__.py`.
-3. Add a case to `CASES` in `selftest.py`.
-4. Run `python -m osint_tools.selftest` — if it is not green, it does not ship.
-5. Run `python build_single_file.py` to regenerate the standalone build.
+Everything lives in `osint_tools.py` today. There is no package to split work across yet.
 
-The single file is **generated** from the package, so the two can never drift apart. That was v1's other failure mode: a hand-pasted copy that rotted in place.
+1. Write the function anywhere in `osint_tools.py`, decorate it with `@tool`, and return `ok(...)` or `fail(...)` — never an empty dict.
+2. Add the function to the matching list in `TOOL_GROUPS` (that alone puts it in `ALL_TOOLS` and `ALL_OSINT_TOOLS`).
+3. Add a case to `_SELFTEST_CASES`.
+4. Run `python osint_tools.py --selftest` — if it is not green, it does not ship.
+
+---
+
+## Roadmap
+
+The original design split the toolkit into an `osint_tools/` package (with `selftest.py`, `__init__.py` and `build_single_file.py` generating the standalone file). None of that is in the repo yet; it is listed here so the README matches reality until it lands.
 
 ---
 
 ## Requirements
 
-- Python 3.9+
+- Python 3.9+ (verified against the 3.9 grammar)
 - `requests >= 2.31`
 - Optional: `langchain-core` (for `@tool`)
 
